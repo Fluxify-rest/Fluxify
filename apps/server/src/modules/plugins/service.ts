@@ -112,6 +112,7 @@ export async function registerPluginVersion(projectId: string, version: PluginVe
 			...existing.live,
 			approval: "approved",
 			live: null,
+			updatedAt: new Date(),
 		});
 		return { plugin: row, changed: true };
 	}
@@ -135,6 +136,7 @@ export async function registerPluginVersion(projectId: string, version: PluginVe
 		status: "ok",
 		lastError: null,
 		live,
+		updatedAt: new Date(),
 	});
 	return { plugin: row, changed: true };
 }
