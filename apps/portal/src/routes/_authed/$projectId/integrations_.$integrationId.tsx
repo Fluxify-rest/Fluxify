@@ -23,6 +23,7 @@ import { IntegrationVariantIcon } from "@/components/integrations/IntegrationVar
 import { pluginConfigInvalid } from "@/components/integrations/pluginConfigProblems";
 import { showTestResult } from "@/components/integrations/showTestResult";
 import { TestConnectionButton, useTestAbort } from "@/components/integrations/TestConnectionButton";
+import { UseForAgentButton } from "@/components/integrations/UseForAgentButton";
 import { parseApiError, showErrorNotification } from "@/lib/errorNotifier";
 import { createRouteHead, formatProjectTitle, usePageTitle } from "@/lib/seo";
 import { integrationsQuery, useIntegrationCatalog } from "@/query/integrationsQuery";
@@ -225,6 +226,11 @@ function IntegrationDetailsPage() {
 							group}
 					</p>
 				</div>
+				{group === "ai" && canEdit && (
+					<div className="ml-auto shrink-0">
+						<UseForAgentButton projectId={projectId} integrationId={integrationId} />
+					</div>
+				)}
 			</div>
 
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-border pt-4 pr-1">
