@@ -92,6 +92,9 @@ function SpanCard({
 				truncated={span.truncated}
 				mocked={span.metadata?.mocked?.output}
 			/>
+			{span.metadata?.attributes && (
+				<PayloadViewer title="Attributes" value={span.metadata.attributes} />
+			)}
 			<EntryResponseView span={span} />
 		</div>
 	);

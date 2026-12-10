@@ -12,10 +12,10 @@ const step = (name: string, variants: string[]) =>
 		params: { store: { type: "integration", kind: "kv", variants } },
 	});
 
-async function integration(project: string, variant: string) {
+async function integration(project: string, variant: string, group = "kv") {
 	const id = Bun.randomUUIDv7();
 	await sql`INSERT INTO integrations (id, name, "group", variant, config, project_id)
-		VALUES (${id}, ${`kv-${variant}`}, 'kv', ${variant}, '{}'::jsonb, ${project})`;
+		VALUES (${id}, ${`${group}-${variant}`}, ${group}, ${variant}, '{}'::jsonb, ${project})`;
 	return id;
 }
 
@@ -104,5 +104,33 @@ describe("plugin block params: variants", () => {
 		expect(diff.changedVariants[0]!.usedBy).toHaveLength(1);
 		expect(diff.blocking).toBe(true);
 		await expect(approvePlugin(s.project, s.name, s.caller)).rejects.toThrow("now takes only Redis");
+	});
+});
+
+describe("plugin block params: tags (#1171)", () => {
+	it("a save refuses an integration whose variant lacks a tag, naming the tags", async () => {
+		const s = await setup();
+		await (await service()).registerPluginVersion(
+			s.project,
+			version(s.name, "sha-1", [
+				entry(`${s.name}/step`, {
+					permissions: { integrations: ["observability"] },
+					params: { tracing: { type: "integration", kind: "observability", tags: ["traces"] } },
+				}),
+			]),
+		);
+		const loki = await integration(s.project, "Loki", "observability");
+		const otel = await integration(s.project, "Open Telemetry", "observability");
+
+		const refused = await routeCalling(s, "success", { tracing: loki });
+		expect(refused.saved.status).toBe(400);
+		expect(refused.saved.body.errors).toEqual([
+			{
+				field: expect.any(String),
+				message:
+					'Step: tracing: integration "observability-Loki" is Loki; this field takes only integrations tagged traces',
+			},
+		]);
+		expect((await routeCalling(s, "success", { tracing: otel })).saved.status).toBe(200);
 	});
 });

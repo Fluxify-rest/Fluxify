@@ -38,12 +38,13 @@ afterAll(() => GlobalRegistrator.unregister());
 beforeEach(() => mock.restore());
 
 const TYPE = "acme/slack/streams/read";
-const row = (id: string, variant: string) => ({
+const row = (id: string, variant: string, tags?: string[]) => ({
 	id,
 	name: `cache-${variant}`,
 	group: "kv",
 	variant,
 	config: {},
+	tags,
 });
 const list = (...rows: ReturnType<typeof row>[]) =>
 	spyOn(integrationService, "getAll").mockResolvedValue(rows as never);
@@ -51,7 +52,9 @@ const list = (...rows: ReturnType<typeof row>[]) =>
 function setup(
 	data: Record<string, unknown> = {},
 	kind = "kv",
-	variants: string[] | undefined = ["Redis"],
+	/** null: no `variants` */
+	variants: string[] | null | undefined = ["Redis"],
+	tags?: string[],
 ) {
 	const entry = {
 		name: TYPE,
@@ -59,7 +62,15 @@ function setup(
 		shape: "square",
 		invoke: ["sync"],
 		permissions: { integrations: ["kv"] },
-		params: { store: { type: "integration", kind, label: "Store", ...(variants && { variants }) } },
+		params: {
+			store: {
+				type: "integration",
+				kind,
+				label: "Store",
+				...(variants && { variants }),
+				...(tags && { tags }),
+			},
+		},
 		handles: { in: ["target"], out: ["success", "failure"], body: [] },
 		deprecated: null,
 	};
@@ -109,6 +120,19 @@ test("a kind naming its variant filters the same way", async () => {
 	expect(view.getByText("cache-Redis")).toBeDefined();
 	expect(view.queryByText("cache-Memcached")).toBeNull();
 	expect(getAll).toHaveBeenCalledWith("p1", "kv");
+});
+
+test("a param's tags offer only integrations tagged with every one, and flag a saved other", async () => {
+	list(row("o1", "Open Telemetry", ["logs", "traces", "metrics"]), row("l1", "Loki", ["logs"]));
+	const view = setup({ store: "l1" }, "kv", null, ["traces"]);
+	await settle();
+	expect(view.getByRole("alert").textContent).toBe(
+		'"cache-Loki" is Loki; this field takes only integrations tagged traces',
+	);
+	await choose(view);
+	await settle();
+	expect(view.getByText("cache-Open Telemetry")).toBeDefined();
+	expect(view.queryByText("cache-Loki")).toBeNull();
 });
 
 test("with none of its variants, the empty state names them and links to a new one", async () => {

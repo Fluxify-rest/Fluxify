@@ -25,6 +25,7 @@ import {
 import { createSpan, leasePool, type SpanRecord } from "../runtime/ctx.js";
 import { openVariant } from "../runtime/integration.js";
 import { setRaw } from "../runtime/raw.js";
+import { createTelemetry } from "../runtime/telemetry.js";
 import { evaluateParams } from "./evaluate.js";
 import {
 	type FakeSse,
@@ -39,6 +40,7 @@ import {
 	unstubbedHttp,
 } from "./fakes.js";
 import { prepareIntegration, type RunIntegrationOptions } from "./runIntegration.js";
+import { type FakeTelemetry, fakeTelemetry } from "./telemetry.js";
 
 type Stub = (input: unknown) => unknown;
 /** one branch of an `allowMultiple` handle; `id` defaults to `label` */
@@ -88,6 +90,8 @@ export type TestContext = {
 	pool?: TestPool;
 	/** `ctx.sse`; pass a `fakeSse({ onSend })` to disconnect mid-stream. Default: a fresh `fakeSse()` */
 	sse?: FakeSse;
+	/** the project's telemetry destination, what `ctx.telemetry` gives with no id. Default: a fresh `fakeTelemetry()` */
+	telemetry?: FakeTelemetry;
 };
 
 type Common<H> = {
@@ -127,6 +131,8 @@ export type RunBlockResult<H> = {
 	handleCalls: HandleCall[];
 	/** the run's `ctx.sse`: events sent, handles closed */
 	sse: FakeSse;
+	/** the project's telemetry destination: the spans and metrics sent with no integration id */
+	telemetry: FakeTelemetry;
 	/** ends the run, then calls `executeHandle`: rejects the way a late call does */
 	callAfterEnd(handle: string, input?: unknown, options?: { branch: string }): Promise<unknown>;
 	/** ends a `keepAlive` run */
@@ -316,11 +322,17 @@ export async function runBlock<P extends Params, H extends Handles>(
 	// integrations pool apart from the block's own clients, as on a worker
 	const integrationLeases = leasePool(pooled, ["integrations"]);
 	const sse = o.ctx?.sse ?? fakeSse();
+	const telemetry = o.ctx?.telemetry ?? fakeTelemetry();
+	const granted = fakeContext(loose, o.ctx ?? {}, logs, integrationLeases.pool);
 	const ctx: BlockContext = {
-		...fakeContext(loose, o.ctx ?? {}, logs, integrationLeases.pool),
+		...granted,
 		span: createSpan((s) => spans.push(s)),
 		pool: leases.pool,
 		sse,
+		telemetry: createTelemetry(
+			{ default: async () => telemetry, connection: (id) => granted.integrations.connection(id) },
+			def.name,
+		),
 	};
 	const schemas = new Set(
 		Object.keys(loose.params ?? {}).filter((k) => loose.params![k]!.type === "schema"),
@@ -366,6 +378,7 @@ export async function runBlock<P extends Params, H extends Handles>(
 		logs,
 		handleCalls,
 		sse,
+		telemetry,
 		end() {
 			life.ended = true;
 		},

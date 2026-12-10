@@ -29,6 +29,17 @@ Workers publish telemetry away from the request path, so exporting it does not m
 
 Metrics are produced from the same recorded runs, so they reflect the routes selected for tracing rather than every request.
 
+## Telemetry from plugin blocks
+
+A plugin block can send traces and metrics of its own, such as one span per step of an AI agent with the model and token counts attached.
+
+- **By default it uses this page's destinations.** A block's traces go to the traces destination and its metrics to the metrics destination. When a signal is unset, the block's telemetry for it is dropped and the block runs normally.
+- **A block can let you pick another destination.** Such a block has a field that lists only integrations able to carry that signal (for traces: Open Telemetry, not Loki). The block needs the plugin's permission for observability integrations, which you grant when approving the plugin.
+- **A plugin can bring its own destination.** A plugin can add an observability integration, for example for an AI tracing service. You can choose it here as well: plugin blocks then send to it, but the route's own traces and metrics are exported only to an Open Telemetry destination.
+- **Details are kept in the recording too.** Attributes a block attaches to a step are shown under **Attributes** when you open that step in an execution recording, and are exported with the route's trace. Sending them to a picked destination as well never removes them from Fluxify's own trace.
+
+Plugin authors: see [ctx.telemetry](../plugins/authoring/context.md#ctx-telemetry).
+
 ## Logging in a route
 
 Use **Console Log** or **Cloud Logs** blocks for a visual route, or call the JavaScript logger when a message belongs next to code:

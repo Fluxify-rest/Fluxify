@@ -45,7 +45,7 @@ export type TraceSpanRecord = {
 	stack?: string;
 	/** payload was cut to fit the per-span cap */
 	truncated?: boolean;
-	/** viewer-only span info; never exported over OTLP */
+	/** viewer-only span info; never exported over OTLP, except a `ctx.span`'s `attributes` */
 	metadata?: TraceSpanMetadata;
 };
 
@@ -62,7 +62,18 @@ export type TraceSpanMetadata = {
 	parent?: string;
 	/** a route's own entrypoint span only: the headers the run answered with */
 	response?: { status?: number; headers: Record<string, string> };
+	/** a `ctx.span` child's attributes (#1171): shown in the viewer and exported as the span's own */
+	attributes?: Record<string, SpanAttributeValue>;
 };
+
+/** an OpenTelemetry attribute value */
+export type SpanAttributeValue =
+	| string
+	| number
+	| boolean
+	| Array<string | null | undefined>
+	| Array<number | null | undefined>
+	| Array<boolean | null | undefined>;
 
 export type TraceRunPayload = {
 	runId: string;

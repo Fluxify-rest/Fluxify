@@ -54,7 +54,7 @@ export function exportTraceRun(run: TraceRunPayload): void {
 function logBlockErrors(run: TraceRunPayload) {
 	const failed = run.spans.filter((span) => span.error !== undefined);
 	if (!failed.length) return;
-	const integrationId = connectionIdFor(run.projectId, "logs");
+	const integrationId = telemetryConnectionId(run.projectId, "logs");
 	const config = observabilityIntegrationsCache[integrationId];
 	if (!integrationId || !ownsIntegration(config, run.projectId)) return;
 
@@ -91,7 +91,8 @@ const SETTING_KEYS = {
 	metrics: ["settings.telemetry.metricsConnectionId"],
 } as const;
 
-function connectionIdFor(projectId: string, signal: TelemetrySignal) {
+/** the integration id the project's settings name for `signal`; "" when none */
+export function telemetryConnectionId(projectId: string, signal: TelemetrySignal) {
 	const settings = projectSettingsCache[projectId] as Record<string, string> | undefined;
 	for (const key of SETTING_KEYS[signal]) {
 		if (settings?.[key]) return settings[key];
@@ -108,7 +109,7 @@ function connectionIdFor(projectId: string, signal: TelemetrySignal) {
  * project another's endpoint and basic auth.
  */
 export function resolveDestination(projectId: string, signal: TelemetrySignal): Destination | null {
-	const integrationId = connectionIdFor(projectId, signal);
+	const integrationId = telemetryConnectionId(projectId, signal);
 	if (!integrationId) return null;
 
 	const config = observabilityIntegrationsCache[integrationId];

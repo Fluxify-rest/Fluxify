@@ -61,6 +61,12 @@ export interface OtlpTracerOptions {
 	serviceName: string;
 	/** exposed for tests, which swap in an in-memory processor */
 	processor?: SpanProcessor;
+	/**
+	 * The SDK's own random ids, for a provider whose spans start whenever its
+	 * caller likes (a plugin's tracer, #1171). Off, ids are the ones `exportRun`
+	 * stages, which only a provider used by `exportRun` alone may take.
+	 */
+	randomIds?: boolean;
 }
 
 /**
@@ -77,9 +83,10 @@ export function createOtlpTracerProvider({
 	serviceName,
 	transport = {},
 	processor,
+	randomIds,
 }: OtlpTracerOptions): BasicTracerProvider {
 	return new BasicTracerProvider({
-		idGenerator,
+		...(randomIds ? {} : { idGenerator }),
 		// a second net under the recorder's own per-span cap
 		spanLimits: { attributeValueLengthLimit: 8192 },
 		resource: Resource.default().merge(new Resource({ "service.name": serviceName })),
@@ -115,6 +122,8 @@ const wallClock = (run: TraceRunPayload, reading: number) =>
 
 function spanAttributes(span: TraceSpanRecord) {
 	const attributes: Attributes = {
+		// the block's own first, so they can never shadow Fluxify's
+		...span.metadata?.attributes,
 		"fluxify.block.id": span.blockId,
 		"fluxify.block.type": span.blockType,
 		"fluxify.seq": span.seq,

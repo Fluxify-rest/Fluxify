@@ -429,6 +429,7 @@ function spanMetadata(span: BlockTraceSpan): Pick<TraceSpanRecord, "metadata"> {
 		...(span.next ? { next: span.next } : {}),
 		...(span.owner ? { owner: span.owner } : {}),
 		...(span.parent ? { parent: span.parent } : {}),
+		...(span.attributes ? { attributes: span.attributes as TraceSpanMetadata["attributes"] } : {}),
 	};
 	return Object.keys(metadata).length ? { metadata } : {};
 }

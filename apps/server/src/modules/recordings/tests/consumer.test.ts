@@ -364,19 +364,21 @@ describe("recordings consumer", () => {
 			]);
 		});
 
-		it("keeps a span's position and switch pick next to its mock (#628)", async () => {
+		it("keeps a span's position, switch pick and attributes next to its mock (#628, #1171)", async () => {
 			const run = makeRun({ routeId: "r-off", metadata: metadata("tr-pos") });
 			// a route's entrypoint also keeps what it answered with
 			const response = { status: 201, headers: { "x-trace": "t1" } };
 			run.spans[0]!.metadata = { position: { x: 12.5, y: -40 }, response };
-			run.spans[1]!.metadata = { mocked: { input: true }, position: { x: 0, y: 0 }, next: "b1" };
+			const attributes = { model: "m1", tags: ["a"] };
+			const pick = { mocked: { input: true }, position: { x: 0, y: 0 }, next: "b1" } as const;
+			run.spans[1]!.metadata = { ...pick, attributes };
 			await stream.publishRecording(run);
 			await until(async () => Boolean(await runRow(run.runId)));
 
 			const spans = await spanRows(run.runId);
 			expect(spans.map((span: { metadata: unknown }) => span.metadata)).toEqual([
 				{ position: { x: 12.5, y: -40 }, response },
-				{ mocked: { input: true }, position: { x: 0, y: 0 }, next: "b1" },
+				{ ...pick, attributes },
 			]);
 		});
 

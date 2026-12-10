@@ -38,7 +38,9 @@ async function recordRun() {
 		TOOL,
 		async ({ ctx, executeHandle }) => ({
 			output: await ctx.span!("outer", async () => {
-				await ctx.span!("inner", () => 1);
+				await ctx.span!("inner", (span) => span.setAttributes({ "tool.calls": 2 }), {
+					attributes: { "gen_ai.request.model": "m1" },
+				});
 				return executeHandle!("execute", 4);
 			}),
 		}),
@@ -86,7 +88,16 @@ describe("ctx.span through the recorder", () => {
 		const chain = payload.spans.find((s) => s.blockId === "4")!;
 		expect(chain.metadata?.owner).toBe("2");
 		expect(chain.parentSeq).toBeUndefined();
+	});
 
+	it("keeps a ctx.span's attributes in the run's metadata (#1171)", async () => {
+		const { payload } = await recordRun();
+		const named = (name: string) => payload.spans.find((s) => s.blockName === name)!;
+		expect(named("inner").metadata?.attributes).toEqual({
+			"gen_ai.request.model": "m1",
+			"tool.calls": 2,
+		});
+		expect(named("outer").metadata?.attributes).toBeUndefined();
 	});
 });
 

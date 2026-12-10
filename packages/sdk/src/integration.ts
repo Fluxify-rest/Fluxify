@@ -83,6 +83,12 @@ export type IntegrationDefinition<
 	group: G;
 	/** the variant's name in its group, as the integrations page lists it */
 	variant: string;
+	/**
+	 * What the variant can do, for a `param.integration`'s `tags` and the
+	 * project's telemetry pickers: an observability variant that exports traces
+	 * says `["traces"]`.
+	 */
+	tags?: readonly string[];
 	/** the form: the same `param.*` builders as a block's params, plus `param.secret()` */
 	config: P;
 	/** the form's tabs in order; default: in order of first use, General first */
@@ -137,6 +143,7 @@ export function toIntegrationEntry(def: AnyIntegration): IntegrationEntry {
 		docs: def.docs,
 		group: integrationGroup(def),
 		variant: def.variant,
+		tags: def.tags,
 		extras: def.extras,
 		configSchema: params,
 		tabs,

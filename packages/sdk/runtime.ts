@@ -8,4 +8,5 @@ export * from "./src/runtime/integration.js";
 export * from "./src/runtime/leasedResources.js";
 export * from "./src/runtime/raw.js";
 export * from "./src/runtime/sse.js";
+export * from "./src/runtime/telemetry.js";
 export * from "./src/runtime/trigger.js";

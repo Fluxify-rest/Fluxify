@@ -1,6 +1,8 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
-import type { ModuleBlockRun } from "@fluxify/blocks";
+import { closeCtxIntegrations, type ModuleBlockRun } from "@fluxify/blocks";
+import { observabilityIntegrationsCache } from "../../../loaders/integrationsLoader";
+import { hydrateProjectSettings } from "../../../loaders/projectSettingsLoader";
 import { pluginBlockRefs } from "../pluginLoader";
 import { NO_PERMISSIONS, withGrantedContext } from "../pluginPermissions";
 
@@ -55,6 +57,57 @@ describe("a plugin block's ctx (#857)", () => {
 
 	it("never hands over the runtime's observability loggers", async () => {
 		expect(await call(reach((c) => c.integrationFactory))).toEqual({ output: undefined });
+	});
+});
+
+describe("a plugin block's ctx.telemetry (#1171)", () => {
+	// an endpoint nothing listens on: no span is ended, so nothing is exported
+	const otel = (projectId: string) => ({
+		group: "observability",
+		variant: "Open Telemetry",
+		baseUrl: "http://127.0.0.1:9",
+		encodedBasicAuth: "eDp5",
+		__projectId: projectId,
+	});
+	observabilityIntegrationsCache["o-own"] = otel("p");
+	observabilityIntegrationsCache["o-other"] = otel("other");
+	observabilityIntegrationsCache["loki"] = { ...otel("p"), variant: "Loki" };
+	afterAll(() => closeCtxIntegrations());
+
+	const recording = (tracer: any) => tracer.startSpan("probe").isRecording();
+	const observability = { integrations: ["observability"], appconfig: false };
+
+	it("is a no-op with no project destination, and never throws", async () => {
+		hydrateProjectSettings("p", {});
+		expect(await call(reach(async (c) => recording(await c.telemetry.tracer())))).toEqual({
+			output: false,
+		});
+	});
+
+	it("uses the project's traces destination without a grant", async () => {
+		hydrateProjectSettings("p", { "settings.telemetry.tracesConnectionId": "o-own" });
+		expect(await call(reach(async (c) => recording(await c.telemetry.tracer())))).toEqual({
+			output: true,
+		});
+	});
+
+	it("never reaches another project's integration through the settings", async () => {
+		hydrateProjectSettings("p", { "settings.telemetry.tracesConnectionId": "o-other" });
+		expect(await call(reach(async (c) => recording(await c.telemetry.tracer())))).toEqual({
+			output: false,
+		});
+	});
+
+	it("opens a picked integration only when granted observability", async () => {
+		const picked = reach(async (c) => recording(await c.telemetry.tracer("o-own")));
+		await expect(call(picked)).rejects.toThrow(`${LABEL} was not granted observability integrations`);
+		expect(await call(picked, observability)).toEqual({ output: true });
+	});
+
+	it("says a picked Loki cannot export traces", async () => {
+		await expect(call(reach((c) => c.telemetry.tracer("loki")), observability)).rejects.toThrow(
+			"integration 'loki' (Loki) cannot export traces",
+		);
 	});
 });
 

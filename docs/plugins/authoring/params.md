@@ -182,6 +182,23 @@ params: {
 
 The picker offers only those variants, the server refuses any other, and `ctx.integrations.connection` types each variant's own client. See [Variant-specific integrations](./integrations#variant-specific-integrations).
 
+It can also ask for what an integration must be able to do, with **tags**. An integration qualifies only when its variant has every tag listed:
+
+```ts
+params: {
+	tracing: param.integration({ kind: "observability", tags: ["traces"] }),
+},
+```
+
+The picker offers only integrations with those tags, and the server refuses any other on save, with a message such as `integration "logs" is Loki; this field takes only integrations tagged traces`. The tags of Fluxify's own telemetry integrations:
+
+| Variant | Tags |
+| :--- | :--- |
+| Open Telemetry | `logs`, `traces`, `metrics` |
+| Loki | `logs` |
+
+A plugin's own variant has the tags its [`integration({ tags })`](./integrations#tags) declares. Use `tags` with `variants` or on its own.
+
 ### conditions
 
 ```ts

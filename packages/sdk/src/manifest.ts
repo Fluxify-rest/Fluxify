@@ -122,6 +122,10 @@ export const paramSchema = z.discriminatedUnion("type", [
 			.min(1, "variants lists at least one variant; leave it out for every variant")
 			.refine((v) => new Set(v).size === v.length, "variants must be unique")
 			.optional(),
+		tags: z
+			.array(z.string().min(1))
+			.min(1, "tags lists at least one tag; leave it out to take any")
+			.optional(),
 	}),
 	typed("appconfig", z.string()),
 	bare("secret"),
@@ -273,6 +277,8 @@ const integrationEntryFields = z.strictObject({
 		.regex(/^[^/]+$/, "must not contain /")
 		.refine((v) => v.trim() === v, "must not start or end with a space"),
 	extras: z.record(z.string(), z.json()).optional(),
+	/** what the variant can do (`traces`, `metrics`), for a param's `tags` */
+	tags: z.array(z.string().min(1)).optional(),
 	configSchema: z.record(z.string().min(1), paramSchema),
 	tabs: tabsSchema,
 	/** the params that hold an app config key, in declaration order */

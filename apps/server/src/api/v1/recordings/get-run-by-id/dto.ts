@@ -51,6 +51,13 @@ export const responseSchema = runSummarySchema.extend({
 					/** R5: the programmable block that ran this span, and the `ctx.span` it nests in */
 					owner: z.string().optional(),
 					parent: z.string().optional(),
+					/** a `ctx.span`'s attributes (#1171) */
+					attributes: z
+						.record(
+							z.string(),
+							z.union([z.string(), z.number(), z.boolean(), z.array(z.unknown())]),
+						)
+						.optional(),
 					/** a route's entrypoint span: the status and headers the run answered with */
 					response: z
 						.object({

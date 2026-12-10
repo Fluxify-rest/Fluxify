@@ -71,6 +71,11 @@ export function variantAllowed(
 	return variants.some((v) => canonicalVariant(group, v) === name);
 }
 
+/** Whether an integration param's `tags` takes a variant tagged `tags`: it needs every one. */
+export function tagsAllowed(required: readonly string[] | undefined, tags: readonly string[]) {
+	return !required || required.every((tag) => tags.includes(tag));
+}
+
 /** the built-in database variants' `dbType`s; a plugin database variant needs its own */
 export const BUILT_IN_DB_TYPES: readonly string[] = ["pg", "mongo", "mysql"];
 

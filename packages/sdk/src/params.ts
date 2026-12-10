@@ -91,6 +91,12 @@ export type IntegrationParam = NoDefault & {
 	 * types `raw` as theirs. Left out, every variant of the group.
 	 */
 	variants?: readonly string[];
+	/**
+	 * Only integrations whose variant has every one of these tags
+	 * (`["traces"]`: an observability integration that can export traces). The
+	 * picker offers no other and the server refuses any other, like `variants`.
+	 */
+	tags?: readonly string[];
 };
 
 /** only a type: what an integration param's value carries for `connection` */
