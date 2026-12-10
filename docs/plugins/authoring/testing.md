@@ -47,10 +47,11 @@ Run the tests with `bun test`.
 | `handle` | The output handle the run left by. `undefined` for a terminal block and for a run that failed with no `failure` handle |
 | `output` | What the next block would get: `run`'s output, or the error message when the run left by `failure` |
 | `error` | What `run` threw, or why the run failed. Also set when it was routed to `failure` |
-| `spans` | Every finished `ctx.span`, with `name`, `parent`, `outcome` (`success` or `failure`), `error` and timing |
+| `spans` | Every finished `ctx.span`, with `name`, `parent`, `outcome` (`success` or `failure`), `error`, `attributes` and timing |
 | `logs` | Every line written with `ctx.vars.logger`, as `{ level, value }` |
 | `handleCalls` | Every body handle call: `handle`, `branch`, `input`, and its `result` or `error` |
 | `sse` | The run's `ctx.sse` fake: `sent` and `closed` ([below](#faking-ctx)) |
+| `telemetry` | The project's telemetry destination: `spans` and `metrics` sent through `ctx.telemetry` with no integration id ([below](#faking-ctx)) |
 | `callAfterEnd(...)`, `end()` | For late calls ([below](#late-calls)) |
 
 Params are defaulted and checked first, so a test of a missing required param looks like this:
@@ -75,6 +76,7 @@ Pass the fakes you need in `ctx`. The ones you leave out are the default noted h
 | `projectId`, `route`, `apiId` | The matching `ctx` fields | `test-project`, `/test`, `test-api` |
 | `pool` | The pooled clients | A fresh `testPool()` for each run |
 | `sse` | `ctx.sse` | A fresh `fakeSse()`, which records every event |
+| `telemetry` | The project's telemetry destination, what `ctx.telemetry.tracer()` and `meter()` send to | A fresh `fakeTelemetry()` |
 
 A fake that is not provided throws on use, so a block that quietly reaches a real service shows up as a failing test instead of a network call. The `not stubbed` message names the field to pass.
 
@@ -88,6 +90,19 @@ The fakes you can build on are exported from `@fluxify/sdk/testing`:
 | `testPool()` | The pooled clients. Share one across several `runBlock` calls to see a client reused, and read `getStats()` or call `close()` |
 | `manualTimer()` | A clock you move by hand (`advance(ms)`), for `testPool({ timer })`, to test an idle client closing without waiting |
 | `fakeSse({ onSend })` | `ctx.sse` with no broker. `sent` holds each event as `{ handle, data, event?, eventId? }`, with `data` as the client receives it (text as it is, anything else as JSON). `closed` lists every `close` call. `disconnect(handle)` plays the client leaving and aborts `signal(handle)`. `onSend` runs after each event |
+| `fakeTelemetry()` | A telemetry integration that records instead of sending. `spans` holds each span started, with `name`, `attributes`, `parent` (the name of the span it nests under), `status`, `events`, `exceptions` and `ended`. `metrics` holds each value a counter, histogram or gauge took, as `{ instrument, kind, value, attributes }` |
+
+To test a telemetry integration the user picks, pass a `fakeTelemetry()` as a fake integration and read it after the run:
+
+```ts
+const picked = fakeTelemetry();
+const r = await runBlock(agent, {
+	params: { tracing: "t1" },
+	ctx: { integrations: { t1: { kind: "observability", client: picked } } },
+});
+expect(picked.spans.map((s) => s.name)).toEqual(["agent.run"]);
+expect(r.telemetry.spans).toEqual([]); // nothing went to the project's destination
+```
 
 To test that a streaming block stops when the client leaves, disconnect from `onSend`:
 

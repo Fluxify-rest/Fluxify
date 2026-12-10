@@ -1,6 +1,6 @@
 ---
 title: Context
-description: What ctx gives a plugin block (request helpers, logger, HTTP, databases, key-value stores, queues, app config, spans and pooled clients) and which parts need a permission.
+description: What ctx gives a plugin block (request helpers, logger, HTTP, databases, key-value stores, queues, app config, spans, traces and metrics, and pooled clients) and which parts need a permission.
 ---
 
 # Context
@@ -22,7 +22,8 @@ async run({ params, ctx }) {
 | `ctx.vars` | The route's variables and request helpers, as the JS Runner block has them ([below](#ctx-vars)) |
 | `ctx.vars.logger` | `logInfo`, `logWarn` and `logError` |
 | `ctx.vars.httpClient` (also `ctx.httpClient`) | An HTTP client: `get`, `post`, `put`, `patch` and `delete`. Each resolves to `{ data, status, headers }` |
-| `ctx.span(name, fn)` | Times `fn` as a step of the block in the route's trace ([below](#ctx-span)) |
+| `ctx.span(name, fn, options?)` | Times `fn` as a step of the block in the route's trace, with attributes ([below](#ctx-span)) |
+| `ctx.telemetry` | OpenTelemetry tracers and meters, for the project's telemetry or a telemetry integration the user picks ([below](#ctx-telemetry)) |
 | `ctx.pool(kind, key, options)` | A client kept between requests ([below](#ctx-pool)) |
 | `ctx.signal` | Optional. Aborts when the caller disconnects, or when a workflow run times out or is stopped ([below](#ctx-signal)) |
 | `ctx.sse` | Sends server-sent events to a route that is streaming ([below](#ctx-sse)) |
@@ -37,6 +38,7 @@ These parts of `ctx` reach the project's data, so a block must declare them in `
 | `integrations: ["kv"]` | `ctx.kvFactory` | `ctx.kvFactory.getKvAdapter(id)`: a key-value store |
 | `integrations: ["queue"]` | `ctx.queueFactory` | `await ctx.queueFactory.getProducer(id)`: a message queue producer |
 | `integrations: ["acme/email"]` | `ctx.integrations.get(id)` | Any kind: built-in, one of your own groups, or a group of a plugin you [depend on](./dependencies) ([below](#using-integrations-from-a-block)) |
+| `integrations: ["observability"]` | `ctx.telemetry.tracer(id)`, `ctx.telemetry.meter(id)` | Traces or metrics to a telemetry integration the user picked. The project's own telemetry (no `id`) needs no permission ([below](#ctx-telemetry)) |
 | `appconfig: true` | `ctx.vars.getConfig(key)` | A value from the project's app config. Without the permission it throws and reads nothing |
 
 `fluxify-cli build` warns when a block uses `getConfig` without `permissions.appconfig: true`. This check is best effort: it only looks at the block's own file, so it misses a helper that takes `ctx` or a renamed reference. It is there to help you catch a mistake early. What actually enforces the rule is the check at run time.
@@ -215,6 +217,71 @@ Spans opened inside `fn` nest under it. The agent in the [example plugin](https:
 // source: examples/plugins/agent-tools/src/blocks/agent.ts
 const result = await ctx.span(`tool:${tool}`, () => target.call(args));
 ```
+
+### Attributes
+
+Attach details to a step with `attributes`, or set them while it runs with the handle `fn` receives. Both end up on the same step:
+
+```ts
+const reply = await ctx.span(
+	"llm.chat",
+	async (span) => {
+		const result = await model.generate(prompt);
+		span.setAttributes({ "gen_ai.usage.output_tokens": result.usage.outputTokens });
+		return result;
+	},
+	{ attributes: { "gen_ai.request.model": "gpt-4o" } },
+);
+```
+
+Values are strings, numbers, booleans, or lists of one of those. An `undefined` value is left out.
+
+The attributes are kept with the step in Fluxify's own trace: an [execution recording](/concepts/execution-recording) shows them under **Attributes**, and the project's traces destination receives them with the rest of the run.
+
+To also send the step to a tracer of your own, pass it as `tracer` (see [ctx.telemetry](#ctx-telemetry)). That is an extra destination: Fluxify's trace keeps its copy either way. A `ctx.span` given a tracer inside another one nests under it there too.
+
+A block that does not use the handle keeps working as before: `ctx.span(name, () => ...)` is unchanged.
+
+## ctx.telemetry
+
+`ctx.telemetry.tracer(id?)` and `ctx.telemetry.meter(id?)` hand out an OpenTelemetry [`Tracer`](https://opentelemetry.io/docs/languages/js/instrumentation/#acquiring-a-tracer) and [`Meter`](https://opentelemetry.io/docs/languages/js/instrumentation/#acquire-a-meter), for telemetry your block produces on its own.
+
+| Call | Where it goes |
+| :--- | :--- |
+| `tracer()`, `meter()` | The project's traces or metrics destination, set in **Settings → Telemetry**. If the project has none, you get one that does nothing, so the block never fails for lack of telemetry |
+| `tracer(id)`, `meter(id)` | The telemetry integration the user picked in an [`integration` param](./params#integration-and-appconfig). Needs `permissions.integrations: ["observability"]`. It fails if that integration cannot carry the signal: Loki has no traces or metrics |
+
+Let the user pick a destination with a param that only offers integrations able to carry traces:
+
+```ts
+permissions: { integrations: ["observability"] },
+params: {
+	tracing: param.integration({ kind: "observability", tags: ["traces"], label: "Send traces to" }),
+},
+async run({ params, ctx }) {
+	// left empty on the canvas, `params.tracing` is undefined: the project's destination
+	const tracer = await ctx.telemetry.tracer(params.tracing);
+	const tokens = (await ctx.telemetry.meter()).createCounter("agent.tokens");
+	return {
+		output: await ctx.span(
+			"agent.run",
+			async (span) => {
+				const result = await runAgent();
+				span.setAttributes({ "agent.steps": result.steps });
+				tokens.add(result.tokens, { model: "gpt-4o" });
+				return result.text;
+			},
+			{ tracer },
+		),
+	};
+},
+```
+
+The instrumentation scope is your block's type. A tracer is shared by every request that uses the same integration, and Fluxify flushes it when the integration changes or the worker stops: never shut one down yourself.
+
+::: tip
+Test it with `runBlock`: its result's `telemetry` holds the spans and metrics sent to the project's destination. Pass a [`fakeTelemetry()`](./testing#faking-ctx) as a fake integration to test a picked one.
+:::
 
 ## ctx.pool
 

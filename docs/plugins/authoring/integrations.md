@@ -62,6 +62,7 @@ A plugin can use the built-in groups, its own groups, and the groups of the plug
 | `docs` | No | Markdown for the integration's page, in the same shape as a block's Docs tab |
 | `group` | Yes | A built-in group name, a plain name of your own, or a dependency's group (`other/crm`) |
 | `variant` | Yes | This integration's name inside its group. It cannot contain `/` |
+| [`tags`](#tags) | No | What the variant can do, such as `traces`. A param's `tags` offers only variants that have them |
 | `config` | Yes | The form the user fills in ([below](#config)) |
 | `tabs` | No | The order of the form's tabs; default is first use, with General first |
 | [`poolKey`](#one-client-per-config) | No | What decides which configs share a client |
@@ -73,6 +74,10 @@ A plugin can use the built-in groups, its own groups, and the groups of the plug
 | [`close`](#close) | No | Closes a client |
 | `extras` | Database only | How the variant behaves in the database blocks |
 | `adapter` | Database only | Builds one request's adapter on the pooled client |
+
+### tags
+
+`tags` lists what your variant can do. A block's [`param.integration({ tags })`](./params#integration-and-appconfig) offers only integrations whose variant has every tag it asks for, and the server refuses any other. Fluxify's own observability variants use `logs`, `traces` and `metrics`.
 
 The variant's name and group become its **kind**, written `group/variant` (`kv/Redis Cache`, `acme/email/smtp`). A block's permission and its `param.integration({ kind })` name that kind.
 
@@ -376,6 +381,37 @@ A sync route has a request timeout. Put a block that runs many model calls in an
 ## Observability variants
 
 An `observability` variant returns an `ObservabilityAdapter` with `logInfo(value)`, `logWarn(value)` and `logError(value)`. A log destination that cannot connect must not fail a request; Fluxify falls back to the console.
+
+To carry traces or metrics from blocks ([`ctx.telemetry`](./context#ctx-telemetry)), also return `tracer(name)` and `meter(name)`, which hand out an OpenTelemetry `Tracer` and `Meter`, and say so in `tags`. A variant that leaves one out cannot carry that signal: a block that picks it for that signal fails with a message that says so.
+
+```ts
+export default integration({
+	name: "acme/langfuse/langfuse",
+	label: "Langfuse",
+	icon: "./langfuse.svg",
+	group: "observability",
+	variant: "Langfuse",
+	tags: ["traces"],
+	config: { publicKey: param.string({ required: true }), secretKey: param.secret({ required: true }) },
+	connect(config, ctx) {
+		const provider = langfuseTracerProvider(config.publicKey, ctx.getConfig(config.secretKey));
+		return {
+			logInfo() {},
+			logWarn() {},
+			logError() {},
+			tracer: (name) => provider.getTracer(name ?? "acme/langfuse"),
+			shutdown: () => provider.shutdown(),
+		};
+	},
+	close: (client) => client.shutdown(),
+});
+```
+
+The client is shared by every block using the integration. Keep the provider on it and flush it in `close`, which runs when the integration changes or the worker stops.
+
+::: info
+A variant tagged `traces` or `metrics` can also be chosen in **Settings → Telemetry**. Plugin blocks then send to it by default, but Fluxify's own route traces and metrics are exported only to an Open Telemetry destination.
+:::
 
 References: [loki.ts](https://github.com/Fluxify-rest/Fluxify/blob/main/packages/adapters/observability/loki.ts) and [openTelemetryLogs.ts](https://github.com/Fluxify-rest/Fluxify/blob/main/packages/adapters/observability/openTelemetryLogs.ts).
 

@@ -48,6 +48,7 @@ export type {
 	QueueProducer,
 } from "./integrations/index.js";
 
+import type { Attributes, Meter, Tracer } from "@opentelemetry/api";
 import type {
 	BUILT_IN_VARIANT_ALIASES,
 	BuiltInIntegrationAdapters,
@@ -191,6 +192,35 @@ export interface SseContext {
 	signal(handle: string): AbortSignal;
 }
 
+/** what `ctx.span`'s `fn` gets: attributes set here are kept like `options.attributes` */
+export interface SpanHandle {
+	setAttributes(attributes: Attributes): void;
+}
+
+export type SpanOptions = {
+	/** recorded with the span in the run's trace, and on its OTLP export */
+	attributes?: Attributes;
+	/**
+	 * Also send the span to this tracer (from `ctx.telemetry.tracer`): an extra
+	 * destination, the run's trace keeps its own copy. A `ctx.span` inside `fn`
+	 * given a tracer nests under this one there.
+	 */
+	tracer?: Tracer;
+};
+
+/**
+ * OpenTelemetry tracers and meters for a block's own telemetry. With no id,
+ * the project's traces or metrics destination (Settings, Telemetry), a no-op
+ * when it has none: it never throws. With an id (a `param.integration` value of
+ * kind `observability`), that integration: it needs
+ * `permissions.integrations: ["observability"]`, and throws when the variant
+ * cannot export the signal (Loki has no traces or metrics).
+ */
+export interface TelemetryContext {
+	tracer(integrationId?: string): Promise<Tracer>;
+	meter(integrationId?: string): Promise<Meter>;
+}
+
 export interface BlockContext {
 	projectId: string;
 	route: string;
@@ -218,9 +248,16 @@ export interface BlockContext {
 	/**
 	 * Times `fn` as a child span of this block in the run's trace; outcome and
 	 * error come from whether it threw (the error is rethrown). Spans opened
-	 * inside `fn` nest under it.
+	 * inside `fn` nest under it. `options.attributes`, and what `fn` sets on the
+	 * handle it gets, are kept with the span.
 	 */
-	span<T>(name: string, fn: () => T | Promise<T>): Promise<T>;
+	span<T>(
+		name: string,
+		fn: (span: SpanHandle) => T | Promise<T>,
+		options?: SpanOptions,
+	): Promise<T>;
+	/** tracers and meters for the block's own telemetry; see `TelemetryContext` */
+	telemetry: TelemetryContext;
 	/**
 	 * A client kept across requests (one per project, block, `kind` and `key`),
 	 * closed after `idleMs` unused and on shutdown. It is never closed while a

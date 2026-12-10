@@ -71,7 +71,12 @@ async function importBlock(key: string, ref: PluginBlockRef) {
 		// ids are unique across projects and blocks, or registering one drops another
 		const id = `${ref.plugin}@${ref.version}:${key}`;
 		// validates `meta.handles`, so a bad manifest fails here and not on first route
-		const granted = withGrantedContext(run, ref.permissions ?? NO_PERMISSIONS, label(ref));
+		const granted = withGrantedContext(
+			run,
+			ref.permissions ?? NO_PERMISSIONS,
+			label(ref),
+			ref.type,
+		);
 		registerModuleBlock(ref.projectId, ref.type, granted, ref.meta, id);
 		loaded.set(key, { version: ref.version, id });
 	} catch (error) {

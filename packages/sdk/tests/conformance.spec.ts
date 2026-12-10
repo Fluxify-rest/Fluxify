@@ -12,6 +12,7 @@ const normalizeSpans = (spans: SpanRecord[]) => {
 		...(s.parent ? { parent: names.get(s.parent) } : {}),
 		outcome: s.outcome,
 		...(s.error === undefined ? {} : { error: (s.error as Error).message }),
+		...(s.attributes ? { attributes: s.attributes } : {}),
 	}));
 };
 

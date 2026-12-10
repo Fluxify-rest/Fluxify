@@ -1,5 +1,5 @@
 import { IntegrationSelector } from "@fluxify/components";
-import { parseIntegrationKind, variantAllowed } from "@fluxify/sdk/integrations";
+import { parseIntegrationKind, tagsAllowed, variantAllowed } from "@fluxify/sdk/integrations";
 import { Link, useParams } from "@tanstack/react-router";
 import { useReactFlow } from "@xyflow/react";
 import type { ReactNode } from "react";
@@ -59,6 +59,8 @@ export type BlockIntegrationFieldProps = {
 	excludeVariants?: string[];
 	/** only these variants of `group` (a plugin param's `variants`): a saved one of another shows an error */
 	variants?: readonly string[];
+	/** only integrations tagged with all of these (a plugin param's `tags`, e.g. `traces`) */
+	tags?: readonly string[];
 	label?: ReactNode;
 	description?: string;
 };
@@ -74,6 +76,7 @@ export function BlockIntegrationField({
 	extraGroups,
 	excludeVariants,
 	variants,
+	tags,
 	label,
 	description,
 }: BlockIntegrationFieldProps) {
@@ -90,6 +93,7 @@ export function BlockIntegrationField({
 	const extraKey = JSON.stringify(extraGroups ?? []);
 	const excludeKey = JSON.stringify(excludeVariants ?? []);
 	const variantsKey = JSON.stringify(variants ?? null);
+	const tagsKey = JSON.stringify(tags ?? null);
 	/** the saved one when it is of a variant this field no longer takes */
 	const [stale, setStale] = useState<{ id: string; name: string; variant: string }>();
 	// read by the loader without reloading the list on every pick
@@ -100,9 +104,11 @@ export function BlockIntegrationField({
 		const extras: { group: string; variants: string[] }[] = JSON.parse(extraKey);
 		const excluded: string[] = JSON.parse(excludeKey);
 		const only: string[] | null = JSON.parse(variantsKey);
+		const tagged: string[] | null = JSON.parse(tagsKey);
 		const own = (await integrationService.getAll(projectId, group)) || [];
-		const takes = (item: { group: string; variant: string }) =>
-			variantAllowed(only ?? undefined, item.group, item.variant);
+		const takes = (item: { group: string; variant: string; tags?: string[] | null }) =>
+			variantAllowed(only ?? undefined, item.group, item.variant) &&
+			tagsAllowed(tagged ?? undefined, item.tags ?? []);
 		const held = own.find((item) => item.id === selectedRef.current);
 		setStale(
 			held && !takes(held) ? { id: held.id, name: held.name, variant: held.variant } : undefined,
@@ -125,7 +131,7 @@ export function BlockIntegrationField({
 				config: (item.config ?? {}) as Record<string, unknown>,
 				tags: item.tags,
 			}));
-	}, [projectId, group, extraKey, excludeKey, variantsKey]);
+	}, [projectId, group, extraKey, excludeKey, variantsKey, tagsKey]);
 	const shown = stale?.id === selectedId ? stale : undefined;
 
 	const handleTestConnection = useCallback(
@@ -158,7 +164,7 @@ export function BlockIntegrationField({
 			}
 			errorMessage={
 				shown &&
-				`"${shown.name}" is ${shown.variant}; this field takes only ${variants?.join(", ")}`
+				`"${shown.name}" is ${shown.variant}; this field takes only ${variants?.join(", ") ?? `integrations tagged ${tags?.join(", ")}`}`
 			}
 			emptyTitle={variants && `No ${variants.join(" or ")} integration yet`}
 			emptyAction={
@@ -185,9 +191,13 @@ export function BlockIntegrationField({
 	);
 }
 
-/** a plugin `integration` param's picker: its group, and the variants it takes (`kv/Redis` names one) */
-export function integrationParamPicker(param: { kind: string; variants?: readonly string[] }) {
+/** a plugin `integration` param's picker: its group, and the variants and tags it takes (`kv/Redis` names one) */
+export function integrationParamPicker(param: {
+	kind: string;
+	variants?: readonly string[];
+	tags?: readonly string[];
+}) {
 	const parsed = parseIntegrationKind(param.kind);
 	const variants = param.variants ?? (parsed?.variant ? [parsed.variant] : undefined);
-	return { group: parsed?.group ?? param.kind, variants };
+	return { group: parsed?.group ?? param.kind, variants, tags: param.tags };
 }

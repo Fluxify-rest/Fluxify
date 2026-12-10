@@ -56,6 +56,22 @@ describe("integration()", () => {
 		});
 	});
 
+	it("carries a variant's tags to the manifest, the admin's meta and the worker's def", () => {
+		const def = integration({
+			...base,
+			name: "acme/t/langfuse",
+			group: "observability",
+			variant: "Langfuse",
+			tags: ["traces"],
+			config: {},
+			connect: () => ({ logInfo() {}, logWarn() {}, logError() {} }),
+		});
+		const entry = { ...toIntegrationEntry(def), entry: "dist/integrations/langfuse.js" };
+		expect(integrationEntrySchema.parse(toIntegrationEntry(def)).tags).toEqual(["traces"]);
+		expect(manifestVariantMeta(entry, "acme/t").tags).toEqual(["traces"]);
+		expect(toVariantDef(def).tags).toEqual(["traces"]);
+	});
+
 	const bad = (extra: object) => () =>
 		integration({ ...base, name: "acme/t/x", group: "crm", config: {}, connect: () => ({}), ...extra } as any);
 

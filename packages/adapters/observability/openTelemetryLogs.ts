@@ -32,6 +32,10 @@ export const openTelemetryLogsSettings = z.object({
 });
 
 type ConfigType = Map<string, string | number | boolean> | Record<string, any>;
+type Otlp = typeof import("@fluxify/common/otlp");
+
+/** required on first use: the otlp barrel loads the trace and metric SDKs, which logging alone never needs */
+const otlp = () => require("@fluxify/common/otlp") as Otlp;
 
 export type OtlpSignal = "logs" | "traces" | "metrics";
 
@@ -50,6 +54,49 @@ export class OpenTelemetryLogs implements ObservabilityAdapter, AbstractLogger {
 	constructor(private readonly settings: z.infer<typeof openTelemetryLogsSettings>) {}
 	private otelLogger: Logger = null!;
 	private loggerProvider: LoggerProvider = null!;
+	private tracerProvider?: ReturnType<Otlp["createOtlpTracerProvider"]>;
+	private meterProvider?: ReturnType<Otlp["createOtlpMeterProvider"]>;
+
+	/**
+	 * A plugin's spans to this endpoint (#1171), on a provider of this adapter's
+	 * own: random span ids (the run export's are staged per run) and its own batch.
+	 */
+	public tracer(name = "fluxify.plugin") {
+		this.tracerProvider ??= otlp().createOtlpTracerProvider({
+			...this.exportOptions("traces"),
+			randomIds: true,
+		});
+		return this.tracerProvider.getTracer(name);
+	}
+
+	/** a plugin's metrics to this endpoint, pushed on the provider's own period */
+	public meter(name = "fluxify.plugin") {
+		this.meterProvider ??= otlp().createOtlpMeterProvider(this.exportOptions("metrics"));
+		return this.meterProvider.getMeter(name);
+	}
+
+	/** flushes and closes what `tracer`, `meter` and the logger opened; the ctx pool calls it on idle and shutdown */
+	public async disconnect() {
+		const open = [this.tracerProvider, this.meterProvider, this.loggerProvider].filter(Boolean);
+		this.tracerProvider = this.meterProvider = undefined;
+		const { shutdownTelemetry } = otlp();
+		await Promise.all(open.map((provider) => shutdownTelemetry(provider!).catch(() => {})));
+	}
+
+	/** the run export's destination rules (`telemetry/destinations.ts`): auth, the integration's headers, OpenObserve's stream */
+	private exportOptions(signal: "traces" | "metrics") {
+		const settings = this.settings;
+		// a cached config carries its owner as `__projectId`; projectId is set only for a run's logger
+		const project = settings.projectId || (settings as { __projectId?: string }).__projectId;
+		const headers = OpenTelemetryLogs.getHeaders(settings);
+		if (signal === "traces" && project) headers["stream-name"] = `traces_${project}`;
+		return {
+			url: settings.baseUrl.replace(/\/$/, ""),
+			headers,
+			transport: settings,
+			serviceName: "fluxify.plugin",
+		};
+	}
 
 	public logInfo(value: any, ...extra: any) {
 		this.emitLog(9, "INFO", value, extra);

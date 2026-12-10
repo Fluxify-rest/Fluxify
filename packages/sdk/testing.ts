@@ -33,4 +33,10 @@ export {
 	runTrigger,
 	type TriggerRun,
 } from "./src/testing/runTrigger.js";
+export {
+	type FakeSpan,
+	type FakeTelemetry,
+	fakeTelemetry,
+	type MetricPoint,
+} from "./src/testing/telemetry.js";
 export { type ValidateTriggerResult, validateTrigger } from "./src/testing/validateTrigger.js";

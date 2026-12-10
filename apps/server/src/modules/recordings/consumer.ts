@@ -61,6 +61,16 @@ const metadataSchema = z.object({
 	caseName: z.string().max(200),
 });
 
+/** an OpenTelemetry attribute value: a scalar, or a list of one kind of them */
+const spanAttributeValue = z.union([
+	z.string(),
+	z.number(),
+	z.boolean(),
+	z.array(z.string().nullable()),
+	z.array(z.number().nullable()),
+	z.array(z.boolean().nullable()),
+]);
+
 /** a test hook's mock (#627), the block's canvas position and a Switch's pick (#628) */
 const spanMetadataSchema = z.object({
 	mocked: z
@@ -75,6 +85,8 @@ const spanMetadataSchema = z.object({
 	response: z
 		.object({ status: z.number().int().optional(), headers: z.record(z.string(), z.string()) })
 		.optional(),
+	/** a `ctx.span`'s attributes (#1171); the run's byte cap already bounds their size */
+	attributes: z.record(z.string().max(200), spanAttributeValue).optional(),
 });
 
 /** Only what the insert relies on; anything else is stored as it came. */

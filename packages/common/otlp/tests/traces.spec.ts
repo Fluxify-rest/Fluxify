@@ -134,6 +134,42 @@ describe("exportRun", () => {
 		expect(parentOf("chain")).toBe(idOf("tool"));
 	});
 
+	it("exports a ctx.span's attributes as its own, never over Fluxify's", () => {
+		const { provider, spans } = collector();
+		exportRun(
+			provider,
+			run({
+				spans: [
+					span(0, "llm", 1, 2, {
+						blockType: "span",
+						metadata: {
+							attributes: { "gen_ai.request.model": "m1", "fluxify.block.id": "forged" },
+						},
+					}),
+				],
+			}),
+		);
+		const exported = byName(spans(), "llm");
+		expect(exported.attributes["gen_ai.request.model"]).toBe("m1");
+		expect(exported.attributes["fluxify.block.id"]).toBe("llm");
+	});
+
+	it("gives a randomIds provider its own ids, never the run's staged ones", () => {
+		const exporter = new InMemorySpanExporter();
+		const provider = createOtlpTracerProvider({
+			url: "http://unused",
+			serviceName: "test",
+			processor: new SimpleSpanProcessor(exporter),
+			randomIds: true,
+		});
+		const tracer = provider.getTracer("plugin");
+		tracer.startSpan("a").end();
+		tracer.startSpan("b").end();
+		const [a, b] = exporter.getFinishedSpans();
+		expect(a!.spanContext().spanId).not.toBe(b!.spanContext().spanId);
+		expect(a!.spanContext().traceId).not.toBe(b!.spanContext().traceId);
+	});
+
 	it("puts every span of a run in one trace, addressable from the run id", () => {
 		const { provider, spans } = collector();
 

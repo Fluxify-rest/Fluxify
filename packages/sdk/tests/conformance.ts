@@ -31,7 +31,13 @@ export type ConformanceResult = {
 	output?: unknown;
 	/** the message of what failed the run (not of a throw routed to `failure`) */
 	error?: string;
-	spans: { name: string; parent?: string; outcome: string; error?: string }[];
+	spans: {
+		name: string;
+		parent?: string;
+		outcome: string;
+		error?: string;
+		attributes?: Record<string, unknown>;
+	}[];
 	logs: { level: string; value: unknown }[];
 };
 /** runs `def` once; rejects only for what the compiler rejects */
@@ -248,6 +254,30 @@ export function conformance(name: string, run: Runner) {
 			expect(r.logs).toEqual([
 				{ level: "info", value: "start" },
 				{ level: "warn", value: "caught" },
+			]);
+		});
+
+		it("keeps a span's attributes, from its options and from the handle inside fn", async () => {
+			const def = block({
+				name: T,
+				label: "A",
+				async run({ ctx }) {
+					await ctx.span(
+						"llm",
+						async (span) => span.setAttributes({ "gen_ai.usage.output_tokens": 7, skipped: undefined }),
+						{ attributes: { "gen_ai.request.model": "m1" } },
+					);
+					await ctx.span("plain", () => 1);
+					return { output: 1 };
+				},
+			});
+			expect((await run(def)).spans).toEqual([
+				{
+					name: "llm",
+					outcome: "success",
+					attributes: { "gen_ai.request.model": "m1", "gen_ai.usage.output_tokens": 7 },
+				},
+				{ name: "plain", outcome: "success" },
 			]);
 		});
 

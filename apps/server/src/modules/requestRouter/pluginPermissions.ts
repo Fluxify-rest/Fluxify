@@ -4,9 +4,10 @@ import {
 	type ModuleBlockRun,
 	withCtxIntegrations,
 } from "@fluxify/blocks";
-import { grantContext } from "@fluxify/sdk/runtime";
+import { createTelemetry, grantContext } from "@fluxify/sdk/runtime";
 import type { PluginPermissions } from "../../db/schema";
 import { findIntegrationConfig, ownsIntegration } from "../../loaders/integrationsLoader";
+import { telemetryConnectionId } from "../telemetry/destinations";
 
 export const NO_PERMISSIONS: PluginPermissions = { integrations: [], appconfig: false };
 
@@ -30,18 +31,35 @@ export function integrationFor(projectId: string, id: string): IntegrationFound 
  *
  * A contract on `ctx`, not isolation: plugin code runs in the execution
  * process like a compiled graph, which is why a creator approves it at all.
+ *
+ * `ctx.telemetry` (#1171) with no id is the project's own traces or metrics
+ * destination, and needs no grant: the block gets a tracer, never the
+ * integration's credentials. A picked integration goes through the gate.
  */
 export function withGrantedContext(
 	run: ModuleBlockRun,
 	granted: PluginPermissions,
 	label: string,
+	/** the block's type: its telemetry's instrumentation scope */
+	type = label,
 ): ModuleBlockRun {
 	return async (args) => {
 		// observability loggers are the runtime's, never a block's
 		const ctx: Context = { ...args.ctx, integrationFactory: undefined };
 		const open = withCtxIntegrations(ctx, (id) => integrationFor(ctx.projectId, id));
 		try {
-			return await run({ ...args, ctx: grantContext(open.ctx, granted, label) });
+			const gated = grantContext(open.ctx, granted, label);
+			const telemetry = createTelemetry(
+				{
+					async default(signal) {
+						const id = telemetryConnectionId(ctx.projectId, signal);
+						return id && open.ctx.integrations.kind(id) ? open.ctx.integrations.get(id) : undefined;
+					},
+					connection: (id) => gated.integrations.connection(id),
+				},
+				type,
+			);
+			return await run({ ...args, ctx: { ...gated, telemetry } });
 		} finally {
 			open.release();
 		}

@@ -275,7 +275,7 @@
     },
     "packages/cli": {
       "name": "@fluxify/cli",
-      "version": "2026.11.1201",
+      "version": "2026.12.401",
       "bin": {
         "fluxify-cli": "./bin.ts",
       },
@@ -376,11 +376,12 @@
     },
     "packages/sdk": {
       "name": "@fluxify/sdk",
-      "version": "2026.11.1201",
+      "version": "2026.12.1001",
       "devDependencies": {
         "@ai-sdk/provider": "^4.0.0",
         "@aws-sdk/client-sqs": "^3.1130.0",
         "@nats-io/jetstream": "3.4.0",
+        "@opentelemetry/api": "^1.9.1",
         "@platformatic/kafka": "^2.11.0",
         "@types/bun": "^1.4.0",
         "@types/memcached": "^2.2.10",
@@ -397,6 +398,7 @@
         "@ai-sdk/provider": "^4.0.0",
         "@aws-sdk/client-sqs": "^3.1130.0",
         "@nats-io/jetstream": "3.4.0",
+        "@opentelemetry/api": "^1.9.1",
         "@platformatic/kafka": "^2.11.0",
         "@types/bun": "^1.4.0",
         "@types/memcached": "^2.2.10",

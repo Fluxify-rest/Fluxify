@@ -1,11 +1,21 @@
+import type { Meter, Tracer } from "@opentelemetry/api";
+
 /**
- * Observability logger adapter interface.
+ * Observability adapter interface.
  * Implemented by Loki, OpenTelemetry, and other telemetry providers.
  */
 export interface ObservabilityAdapter {
 	logInfo(value: any): void;
 	logWarn(value: any): void;
 	logError(value: any): void;
+	/**
+	 * Spans to this destination; left out by a variant that cannot export traces
+	 * (Loki). `name` is the instrumentation scope. The adapter owns the provider
+	 * behind it and shuts it down when the client closes.
+	 */
+	tracer?(name?: string): Tracer;
+	/** metrics to this destination; left out by a variant that cannot export them */
+	meter?(name?: string): Meter;
 }
 
 export type IObservabilityAdapter = ObservabilityAdapter;

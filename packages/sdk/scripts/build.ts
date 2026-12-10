@@ -23,7 +23,7 @@ const built = await Bun.build({
 	// no Node or Bun APIs: the admin and the portal import the schemas too
 	target: "browser",
 	splitting: true,
-	external: ["zod", "ai", "@ai-sdk/provider"],
+	external: ["zod", "ai", "@ai-sdk/provider", "@opentelemetry/api"],
 });
 if (!built.success) throw new AggregateError(built.logs, "bundle failed");
 // the test harness and the runtime contract it shares with the engine use node APIs
@@ -33,7 +33,7 @@ const node = await Bun.build({
 	format: "esm",
 	target: "node",
 	splitting: true,
-	external: ["zod", "ai", "@ai-sdk/provider"],
+	external: ["zod", "ai", "@ai-sdk/provider", "@opentelemetry/api"],
 });
 if (!node.success) throw new AggregateError(node.logs, "bundle failed");
 await $`bun x tsgo -p ${root}/tsconfig.build.json`;
