@@ -154,6 +154,7 @@ export default withMermaid(
 					text: "Plugins",
 					items: [
 						{ text: "Overview", link: "/plugins/" },
+						{ text: "Official Plugins", link: "/plugins/official/" },
 						{ text: "Adding a Plugin", link: "/plugins/installing" },
 						{ text: "Approval & Permissions", link: "/plugins/approving" },
 						{ text: "Upgrading & Removing", link: "/plugins/upgrading" },
@@ -363,6 +364,13 @@ export default withMermaid(
 							{ text: "Upgrading & Removing", link: "/plugins/upgrading" },
 							{ text: "Status & Troubleshooting", link: "/plugins/status" },
 							{ text: "Blocks on the Canvas", link: "/plugins/blocks-on-canvas" },
+						],
+					},
+					{
+						text: "Official Plugins",
+						items: [
+							{ text: "Overview", link: "/plugins/official/" },
+							{ text: "fluxify/ai", link: "/plugins/official/ai" },
 						],
 					},
 					{
