@@ -49,6 +49,7 @@ Until step 2, you can still draw its blocks on a canvas, but they will not run, 
 
 ## In this section
 
+- [Official plugins](./official/)
 - [Adding a plugin](./installing)
 - [Approval and permissions](./approving)
 - [Upgrading and removing](./upgrading)
