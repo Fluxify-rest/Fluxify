@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 
 mock.module("../../../db", () => ({ db: {} }));
 mock.module("../../../db/redis", () => ({ publishMessage: async () => {} }));
@@ -27,6 +27,9 @@ const refusals = async (blocks: ReturnType<typeof block>[]) => {
 
 const entries = spyOn(compile, "canvasPluginEntries");
 const lookup = spyOn(paramCheck, "integrationValueProblem");
+// These spies replace live module exports; put them back so a later spec file
+// in the same process (paramCheck.spec.ts) runs the real function.
+afterAll(() => mock.restore());
 
 beforeEach(() => {
 	spyOn(audit, "projectIdOf").mockReturnValue(async () => "p1");
